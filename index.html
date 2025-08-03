@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Detecciones del Sensor PIR</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            background-color: #f3f4f6;
+            font-family: 'Inter', sans-serif;
+        }
+        .card {
+            background: white;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            padding: 1.5rem;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 0.75rem;
+            text-align: left;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        th {
+            background-color: #f9fafb;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4">
+    <div class="container mx-auto">
+        <h1 class="text-3xl font-bold text-center mb-6">Dashboard de Detecciones del Sensor PIR</h1>
+        
+        <!-- Estadísticas -->
+        <div class="card mb-6">
+            <h2 class="text-lg font-semibold">Detecciones Totales</h2>
+            <p id="totalDetections" class="text-2xl font-bold text-blue-600">0</p>
+        </div>
+
+        <!-- Gráfico -->
+        <div class="card mb-6">
+            <canvas id="sensorChart"></canvas>
+        </div>
+
+        <!-- Tabla de Detecciones -->
+        <div class="card">
+            <h2 class="text-lg font-semibold mb-4">Registro de Detecciones</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Fecha/Hora</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody id="detectionTable"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Datos
+        const sensorData = {
+            labels: [],
+            values: [],
+            detections: []
+        };
+
+        // Configurar WebSocket
+        const ws = new WebSocket('ws://192.168.x.x/ws'); // Reemplaza con la IP del ESP32
+        ws.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            const now = new Date();
+            
+            sensorData.labels.push(now.toLocaleTimeString());
+            sensorData.values.push(data.value);
+            
+            if (data.value === 1) {
+                sensorData.detections.push({
+                    id: data.id,
+                    time: now.toLocaleString(),
+                    value: 'Movimiento Detectado'
+                });
+            }
+            
+            if (sensorData.labels.length > 20) {
+                sensorData.labels.shift();
+                sensorData.values.shift();
+            }
+            
+            updateStats();
+            updateChart();
+            updateTable();
+        };
+
+        // Actualizar estadísticas
+        function updateStats() {
+            document.getElementById('totalDetections').textContent = sensorData.detections.length;
+        }
+
+        // Actualizar tabla
+        function updateTable() {
+            const tableBody = document.getElementById('detectionTable');
+            tableBody.innerHTML = '';
+            sensorData.detections.slice(-10).forEach(detection => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${detection.id}</td>
+                    <td>${detection.time}</td>
+                    <td>${detection.value}</td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        // Configuración del gráfico
+        const ctx = document.getElementById('sensorChart').getContext('2d');
+        const sensorChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: sensorData.labels,
+                datasets: [{
+                    label: 'Estado del Sensor PIR',
+                    data: sensorData.values,
+                    borderColor: 'rgb(59, 130, 246)',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    fill: true,
+                    tension: 0,
+                    stepped: true
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: 'Tiempo'
+                        }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: 'Estado (0 = Sin Movimiento, 1 = Movimiento)'
+                        },
+                        min: 0,
+                        max: 1,
+                        ticks: {
+                            stepSize: 1
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'top'
+                    }
+                }
+            }
+        });
+
+        // Actualizar gráfico
+        function updateChart() {
+            sensorChart.data.labels = sensorData.labels;
+            sensorChart.data.datasets[0].data = sensorData.values;
+            sensorChart.update();
+        }
+    </script>
+</body>
+</html>
